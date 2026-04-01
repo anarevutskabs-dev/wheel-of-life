@@ -1,0 +1,245 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font-sans); }
+  .app { padding: 1.5rem 1rem; max-width: 900px; margin: 0 auto; }
+  .header { text-align: center; margin-bottom: 2rem; }
+  .header h1 { font-size: 22px; font-weight: 500; color: var(--color-text-primary); }
+  .header p { font-size: 14px; color: var(--color-text-secondary); margin-top: 4px; }
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+  .wheel-wrap { display: flex; justify-content: center; }
+  canvas#wheel { border-radius: 50%; }
+  .sections { display: flex; flex-direction: column; gap: 10px; }
+  .section-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 12px 14px; cursor: pointer; transition: border-color 0.2s; }
+  .section-card:hover { border-color: var(--color-border-secondary); }
+  .section-card.active { border-color: var(--color-border-primary); }
+  .section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .section-name { font-size: 13px; font-weight: 500; color: var(--color-text-primary); flex: 1; }
+  .score-badge { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 20px; }
+  .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .slider-row input[type=range] { flex: 1; }
+  .slider-val { font-size: 13px; font-weight: 500; min-width: 20px; text-align: right; color: var(--color-text-primary); }
+  .section-detail { display: none; }
+  .section-card.active .section-detail { display: block; }
+  .section-detail label { font-size: 12px; color: var(--color-text-secondary); display: block; margin-bottom: 4px; }
+  .section-detail textarea { width: 100%; font-size: 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 6px 8px; resize: vertical; min-height: 58px; background: var(--color-background-secondary); color: var(--color-text-primary); font-family: var(--font-sans); }
+  .section-detail textarea:focus { outline: none; border-color: var(--color-border-secondary); }
+  .goals-section { margin-top: 1.5rem; background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1rem 1.25rem; }
+  .goals-section h2 { font-size: 16px; font-weight: 500; color: var(--color-text-primary); margin-bottom: 1rem; }
+  .goals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .goal-item label { font-size: 12px; color: var(--color-text-secondary); display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .goal-item textarea { width: 100%; font-size: 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 6px 8px; resize: vertical; min-height: 60px; background: var(--color-background-secondary); color: var(--color-text-primary); font-family: var(--font-sans); }
+  .goal-item textarea:focus { outline: none; border-color: var(--color-border-secondary); }
+  .status-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 0.5px solid var(--color-border-tertiary); }
+  .save-btn { background: transparent; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 7px 18px; font-size: 13px; cursor: pointer; color: var(--color-text-primary); font-family: var(--font-sans); }
+  .save-btn:hover { background: var(--color-background-secondary); }
+  .save-status { font-size: 12px; color: var(--color-text-secondary); }
+  .avg-score { font-size: 13px; color: var(--color-text-secondary); }
+  @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } .goals-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="app">
+  <div class="header">
+    <h1>Wheel of life</h1>
+    <p>Rate each area from 1–10 and note what's holding you back</p>
+  </div>
+
+  <div class="layout">
+    <div class="wheel-wrap">
+      <canvas id="wheel" width="320" height="320"></canvas>
+    </div>
+    <div class="sections" id="sections"></div>
+  </div>
+
+  <div class="goals-section">
+    <h2>Goals & action plan</h2>
+    <div class="goals-grid" id="goals-grid"></div>
+    <div class="status-bar">
+      <span class="avg-score" id="avg-score">Average score: —</span>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="save-status" id="save-status"></span>
+        <button class="save-btn" onclick="saveData()">Save progress</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SECTIONS = [
+  { key:'family',    label:'Family',         color:'#8BBD3A', problems:'Lack of quality time\nPoor communication\nUnresolved conflicts\nNeglected relationships\nWork-life imbalance' },
+  { key:'spirit',    label:'Spirituality',   color:'#F4A97C', problems:'No sense of purpose\nLack of mindfulness\nIgnoring inner values\nNo time for reflection\nDisconnect from beliefs' },
+  { key:'finance',   label:'Finance',        color:'#E86B6B', problems:'Living paycheck to paycheck\nNo savings or investments\nHigh debt\nImpulse spending\nNo financial plan' },
+  { key:'career',    label:'Career',         color:'#9B8EC4', problems:'No growth opportunities\nJob dissatisfaction\nPoor work-life balance\nLack of recognition\nUnclear career path' },
+  { key:'health',    label:'Health',         color:'#F0A830', problems:'Sedentary lifestyle\nPoor diet\nNot enough sleep\nIgnoring checkups\nHigh stress levels' },
+  { key:'relation',  label:'Relationship',   color:'#B5451F', problems:'Poor communication\nLack of intimacy\nTrust issues\nNot enough shared time\nUnresolved resentment' },
+  { key:'social',    label:'Social life',    color:'#E0C020', problems:'Social isolation\nToxic friendships\nNo time for friends\nFear of socializing\nNeglected community' },
+  { key:'growth',    label:'Personal growth',color:'#C2285E', problems:'No learning goals\nFear of change\nNegative self-talk\nNo hobbies or creativity\nStagnation' },
+];
+
+const state = { scores:{}, problems:{}, goals:{} };
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem('wheel_of_life_v2');
+    if (raw) {
+      const d = JSON.parse(raw);
+      SECTIONS.forEach(s => {
+        state.scores[s.key] = d.scores?.[s.key] ?? 5;
+        state.problems[s.key] = d.problems?.[s.key] ?? '';
+        state.goals[s.key] = d.goals?.[s.key] ?? '';
+      });
+    } else {
+      SECTIONS.forEach(s => { state.scores[s.key]=5; state.problems[s.key]=''; state.goals[s.key]=''; });
+    }
+  } catch(e) {
+    SECTIONS.forEach(s => { state.scores[s.key]=5; state.problems[s.key]=''; state.goals[s.key]=''; });
+  }
+}
+
+function saveData() {
+  try {
+    localStorage.setItem('wheel_of_life_v2', JSON.stringify(state));
+    const el = document.getElementById('save-status');
+    el.textContent = 'Saved ✓';
+    el.style.color = 'var(--color-text-success)';
+    setTimeout(() => { el.textContent = ''; }, 2000);
+  } catch(e) {}
+}
+
+function drawWheel() {
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const cx = 160, cy = 160, R = 148, n = SECTIONS.length;
+  const step = (Math.PI*2)/n;
+  ctx.clearRect(0,0,320,320);
+
+  for (let i=0;i<n;i++) {
+    const s = SECTIONS[i];
+    const score = state.scores[s.key];
+    const startA = -Math.PI/2 + i*step;
+    const endA = startA + step - 0.015;
+    const r = R * (score/10);
+
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,R,startA,endA);
+    ctx.closePath();
+    ctx.fillStyle = s.color+'22';
+    ctx.fill();
+    ctx.strokeStyle = s.color+'55';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,r,startA,endA);
+    ctx.closePath();
+    ctx.fillStyle = s.color+'CC';
+    ctx.fill();
+
+    const midA = startA + step/2;
+    const tx = cx + (R+0)*0.72 * Math.cos(midA);
+    const ty = cy + (R+0)*0.72 * Math.sin(midA);
+    ctx.save();
+    ctx.translate(tx,ty);
+    ctx.rotate(midA + Math.PI/2);
+    ctx.font = '500 10px sans-serif';
+    ctx.fillStyle = '#888';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(score, 0, 0);
+    ctx.restore();
+  }
+
+  for (let ring=1;ring<=10;ring++) {
+    ctx.beginPath();
+    ctx.arc(cx,cy,R*ring/10,0,Math.PI*2);
+    ctx.strokeStyle = 'rgba(128,128,128,0.1)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx,cy,R*0.18,0,Math.PI*2);
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--color-background-primary') || '#fff';
+  ctx.fillStyle = bg.trim() || '#fff';
+  ctx.fill();
+
+  updateAvg();
+}
+
+function updateAvg() {
+  const vals = SECTIONS.map(s=>state.scores[s.key]);
+  const avg = vals.reduce((a,b)=>a+b,0)/vals.length;
+  document.getElementById('avg-score').textContent = 'Average score: ' + avg.toFixed(1) + '/10';
+}
+
+function buildSections() {
+  const container = document.getElementById('sections');
+  container.innerHTML = '';
+  SECTIONS.forEach((s,i) => {
+    const card = document.createElement('div');
+    card.className = 'section-card';
+    card.id = 'card-'+s.key;
+    const score = state.scores[s.key];
+    card.innerHTML = `
+      <div class="section-header" onclick="toggleCard('${s.key}')">
+        <div class="dot" style="background:${s.color}"></div>
+        <span class="section-name">${s.label}</span>
+        <span class="score-badge" id="badge-${s.key}" style="background:${s.color}22;color:${s.color}">${score}/10</span>
+      </div>
+      <div class="slider-row">
+        <input type="range" min="1" max="10" step="1" value="${score}" id="range-${s.key}" oninput="updateScore('${s.key}',this.value)" style="flex:1;accent-color:${s.color}">
+        <span class="slider-val" id="val-${s.key}">${score}</span>
+      </div>
+      <div class="section-detail">
+        <label>Current challenges & problems:</label>
+        <textarea id="prob-${s.key}" placeholder="${s.problems}" rows="3">${state.problems[s.key]||''}</textarea>
+      </div>
+    `;
+    container.appendChild(card);
+    card.querySelector('textarea').addEventListener('input', e => {
+      state.problems[s.key] = e.target.value;
+    });
+  });
+}
+
+function buildGoals() {
+  const grid = document.getElementById('goals-grid');
+  grid.innerHTML = '';
+  SECTIONS.forEach(s => {
+    const item = document.createElement('div');
+    item.className = 'goal-item';
+    item.innerHTML = `
+      <label><span class="dot" style="background:${s.color};display:inline-block"></span>${s.label}</label>
+      <textarea id="goal-${s.key}" placeholder="My goal for ${s.label.toLowerCase()}…\n3-month action step…">${state.goals[s.key]||''}</textarea>
+    `;
+    grid.appendChild(item);
+    item.querySelector('textarea').addEventListener('input', e => {
+      state.goals[s.key] = e.target.value;
+    });
+  });
+}
+
+function toggleCard(key) {
+  const card = document.getElementById('card-'+key);
+  card.classList.toggle('active');
+}
+
+function updateScore(key, val) {
+  const v = parseInt(val);
+  state.scores[key] = v;
+  document.getElementById('val-'+key).textContent = v;
+  document.getElementById('badge-'+key).textContent = v+'/10';
+  drawWheel();
+}
+
+window.addEventListener('beforeunload', saveData);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState==='hidden') saveData(); });
+
+loadData();
+buildSections();
+buildGoals();
+drawWheel();
+</script>
